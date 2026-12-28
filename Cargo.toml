@@ -1,0 +1,12 @@
+[package]
+name="dictate"
+version="0.1.0"
+license="GPL-3.0-or-later"
+edition="2024"
+[dependencies]
+tinyasr={path="core"}
+[lib]
+crate-type=["staticlib"]
+[profile.release]
+panic="abort"
+opt-level=3

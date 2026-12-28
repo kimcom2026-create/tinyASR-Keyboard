@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <queries><package android:name="com.google.android.inputmethod.latin"/></queries>
+ <application android:label="tinyASR" android:icon="@drawable/mic" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:allowBackup="false" android:supportsRtl="true">
+ <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ </activity>
+ <service android:name=".Voice" android:label="tinyASR" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
+ <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
+ <meta-data android:name="android.view.im" android:resource="@xml/ime"/>
+ </service>
+ </application>
+</manifest>
