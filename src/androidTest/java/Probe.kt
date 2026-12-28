@@ -39,6 +39,35 @@ class Probe:Instrumentation(){
      out.appendLine("$sample mode=$lang detected=${meta[1]} load=$loaded first=$first silence=$quiet total=${SystemClock.elapsedRealtime()-t} $text")
     }
    }
+   for(sample in listOf("long-en","fa")){
+   val speech=context.assets.open("$sample.raw").use{it.readBytes()}
+   val audio=ByteBuffer.wrap(speech).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+   val phrase=ShortArray(audio.remaining()+16000)
+   audio.get(phrase,0,audio.remaining())
+   check(Native.start(dir,if(sample=="fa")0 else 1))
+   val stats=IntArray(2)
+   var live=""
+   repeat(if(sample=="fa")14 else 1){
+    for(offset in phrase.indices step 2048){
+     val part=phrase.copyOfRange(offset,minOf(offset+2048,phrase.size))
+     live=Native.step(part,part.size,false,stats)!!
+    }
+   }
+   val formatted=Native.step(ShortArray(2048),0,true,stats)!!
+   Native.close()
+   out.appendLine("$sample chars=${formatted.length} lines=${formatted.lines().size}")
+   check(formatted.length>=300 && '\n' in formatted)
+   runOnMainSync{
+    val field=EditText(android.view.ContextThemeWrapper(targetContext,android.R.style.Theme_Material_Light))
+    for(finalOnly in listOf(false,true)){
+     field.setText("")
+     val writer=Writer(field.onCreateInputConnection(EditorInfo())!!,finalOnly){}
+     check(writer.put(live,false))
+     check(writer.put(formatted,true))
+     check(field.text.toString()==formatted)
+    }
+   }
+   }
    var error:Throwable?=null
    runOnMainSync{
     try{

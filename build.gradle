@@ -10,7 +10,7 @@ apply plugin: 'org.jetbrains.kotlin.android'
 android {
  namespace 'io.tiny.voice'
  compileSdk 36
- defaultConfig { applicationId (project.hasProperty('isolate') ? 'io.tiny.voice.lab' : 'io.tiny.voice'); minSdk 35; targetSdk 36; versionCode 2; versionName "1.1" }
+ defaultConfig { applicationId (project.hasProperty('isolate') ? 'io.tiny.voice.lab' : 'io.tiny.voice'); minSdk 35; targetSdk 36; versionCode 3; versionName "1.2" }
  sourceSets.main.assets.srcDirs=['assets']
  packaging.jniLibs.keepDebugSymbols += ['**/*.so']
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -34,7 +34,7 @@ android {
 
 def prepareVoiceModels = tasks.register("prepareVoiceModels", Exec) {
     inputs.file("models.py")
-    outputs.files("assets/en-fa.tzf.gz", "assets/tinylid.bin.gz", "assets/vad.gz")
+    outputs.files("assets/en-fa.tzf.gz", "assets/tinylid.bin.gz", "assets/vad.gz", "assets/tinypar.tpar.gz")
     commandLine "python3", "models.py"
 }
 tasks.named("preBuild").configure { dependsOn prepareVoiceModels }

@@ -18,7 +18,7 @@ object Native {
     external fun close()
     @Synchronized fun prepare(c:Context):String {
         val dir=File(c.noBackupFilesDir,"v1").apply{mkdirs()}
-        for(name in listOf("en-fa.tzf","tinylid.bin","vad")){
+        for(name in listOf("en-fa.tzf","tinylid.bin","vad","tinypar.tpar")){
             val dst=File(dir,name)
             if(!dst.exists()){
                 val tmp=File(dir,"part")

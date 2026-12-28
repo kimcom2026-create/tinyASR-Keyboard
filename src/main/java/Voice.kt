@@ -214,6 +214,7 @@ class Voice:InputMethodService(){
         if(!visible||!allowed||stop!=null)return
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0){info.text="مجوز میکروفون را فعال کن";settings();return}
         val ic=currentInputConnection?:return
+        val multiline=((currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE)!=0
         val id=++epoch
         val flag=AtomicBoolean(false);stop=flag
         val lang=choice("lang")
@@ -253,7 +254,7 @@ class Voice:InputMethodService(){
                 post{panel.render(Stage.ENDING,"در حال اصلاح متن…",false)}
                 val result=checkNotNull(Native.step(data,0,true,meta))
                 post{
-                    val ok=w.put(result,true)
+                    val ok=w.put(if(multiline) result else result.replace(Regex("\\n+")," "),true)
                     if(ok&&w.hasText())recent=w
                     val goBack=pendingBack
                     abandon()

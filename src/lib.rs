@@ -14,6 +14,7 @@ static MODEL: OnceLock<Engine> = OnceLock::new();
 fn load(dir: &Path) -> Result<Engine, &'static str> {
     let v = std::fs::read(dir.join("vad")).map_err(|_| "vad")?;
     let mut asr = Models::load_file(dir.join("en-fa.tzf"), dir.join("vad"))?;
+    asr.set_para_file(Some(&dir.join("tinypar.tpar")))?;
     asr.set_threads(2);
     let mut lid = lid::Model::from_file(dir.join("tinylid.bin"))?;
     lid.set_threads(2);
@@ -198,4 +199,25 @@ fn smoke() {
             assert!(r.committed.to_lowercase().contains("hello"))
         }
     }
+}
+
+#[test]
+fn long_persian_dictation() {
+    MODEL.get_or_init(|| load(Path::new("local")).unwrap());
+    let data = std::fs::read("src/androidTest/assets/fa.raw").unwrap();
+    let mut pcm: Vec<_> = data.chunks_exact(2)
+        .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
+        .collect();
+    pcm.resize(pcm.len() + 16000, 0.);
+    let mut r = Run::new(0);
+    for _ in 0..16 {
+        for block in pcm.chunks(2048) {
+            r.feed(block, false).unwrap();
+        }
+    }
+    r.feed(&[], true).unwrap();
+    let result = String::from_utf16(&r.output).unwrap();
+    assert_eq!(result, r.committed);
+    assert!(result.chars().count() >= 300);
+    assert!(result.contains('\n'));
 }
