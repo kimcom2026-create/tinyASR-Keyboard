@@ -1,0 +1,25 @@
+[package]
+name = "tinytranslate"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+include = ["src/**", "include/**", "Cargo.toml", "LICENSE", "README.md"]
+
+[lib]
+# Embedded by tinyASR Keyboard at 7a5531ca12c0712394664dd7dc9f94d888c9a6c5 as a Rust dependency only.
+crate-type = ["rlib"]
+
+[features]
+default = ["std"]
+std = []
+c-api = []
+
+[dependencies]
+# Zero external dependencies!
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

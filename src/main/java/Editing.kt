@@ -16,6 +16,29 @@ class DictationAnchor(private val ic:InputConnection){
     }
     private val start=cursor()
     private val prefix=ic.getTextBeforeCursor(24,0)?.toString()
+    fun verified(inserted:String):Boolean{
+        if(start==null||prefix==null||inserted.isEmpty()||cursor()!=start+inserted.length)return false
+        val expected=prefix+inserted
+        return ic.getTextBeforeCursor(expected.length,0)?.toString()==expected
+    }
+    fun replace(inserted:String,value:String):Boolean{
+        if(!verified(inserted)||start==null)return false
+        ic.beginBatchEdit()
+        try{
+            if(!ic.finishComposingText()||!verified(inserted))return false
+            if(android.os.Build.VERSION.SDK_INT>=34)ic.replaceText(start,start+inserted.length,value,1,null)
+            else{
+                val snapshot=ic.commandState()?:return false
+                val lo=start-snapshot.offset
+                val hi=lo+inserted.length
+                if(lo<0 || hi>snapshot.text.length || snapshot.text.substring(lo,hi)!=inserted)return false
+                val cursor=start+value.length
+                val expected=snapshot.copy(text=snapshot.text.replaceRange(lo,hi,value),a=cursor,b=cursor)
+                return ic.applyOnce(snapshot,lo,hi,value,expected)
+            }
+            return verified(value)
+        }finally{ic.endBatchEdit()}
+    }
     fun remove(inserted:String):Boolean{
         if(start==null||prefix==null||inserted.isEmpty())return false
         if(cursor()!=start+inserted.length)return false

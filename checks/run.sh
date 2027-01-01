@@ -1,0 +1,1 @@
+"$JAVA_HOME/bin/java" -cp "build/tmp/kotlin-classes/release:$(find ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.3.21 -name 'kotlin-stdlib-2*.jar' | head -1)" checks/VoiceChecks.java

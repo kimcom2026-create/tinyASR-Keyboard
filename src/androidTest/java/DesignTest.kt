@@ -13,6 +13,16 @@ fun editingChecks(field:EditText){
         field.setText(s);field.setSelection(pos)
         return field.onCreateInputConnection(EditorInfo())!!
     }
+    val engine=StyleEngine(field.context)
+    val punctuation=Punctuation(field.context)
+    for((phrase,separator) in listOf("خط بعد" to "\n","سطر بعدی" to "\n","پاراگراف بعد" to "\n\n","پاراگراف بعدی" to "\n\n")){
+        val writer=Writer(init(""),false){}
+        check(writer.put(punctuation.prepare("سلام $phrase"),false))
+        check(writer.put(engine.format("سلام $phrase خداحافظ",1),true))
+        check(field.text.toString()=="سلام"+separator+"خداحافظ"){field.text.toString()}
+    }
+    check(punctuation.prepare("بنویس عبارت خط بعد")=="خط بعد")
+    check(punctuation.prepare("در خط بعد نوشته شده")=="در خط بعد نوشته شده")
     for(final in listOf(false,true)){
         val c=init("سلام، بعد",5)
         val w=Writer(c,final){}

@@ -24,3 +24,6 @@ hf.json
 .DS_Store
 /assets/*.gz
 __pycache__/
+
+# Nested Rust build outputs
+**/target/

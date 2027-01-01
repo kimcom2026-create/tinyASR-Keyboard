@@ -7,11 +7,50 @@ import android.widget.EditText
 import java.nio.*
 
 class Probe:Instrumentation(){
- override fun onCreate(arguments:Bundle?){super.onCreate(arguments);start()}
+ private var meetingOnly=false
+ private var ringOnly=false
+ private var languageOnly=false
+ override fun onCreate(arguments:Bundle?){super.onCreate(arguments);meetingOnly=arguments?.getString("mode")=="meeting";ringOnly=arguments?.getString("mode")=="ring";languageOnly=arguments?.getString("mode")=="languages";start()}
  override fun onStart(){
   val out=StringBuilder()
   try{
+   if(meetingOnly){
+    checkSessionView()
+    finish(-1,Bundle().apply{putString("stream","Session playback, seek, pause, timestamp toggle and old project controls passed")})
+    return
+   }
+   if(ringOnly){
+    val page=startActivitySync(Intent(targetContext,Main::class.java).putExtra("page","مدل‌های گفتار").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    try{
+     fun find(v:android.view.View):ModelDownload?{
+      if(v is ModelDownload)return v
+      if(v is android.view.ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it}
+      return null
+     }
+     lateinit var button:ModelDownload
+     runOnMainSync{
+      button=checkNotNull(find(page.window.decorView))
+      check(button.contentDescription.contains("MiB"))
+      ModelTransfer.start(button.idName,java.util.concurrent.atomic.AtomicBoolean())
+     }
+     for(i in listOf(7,46,87,100)){
+      runOnMainSync{
+       ModelTransfer.update(i)
+       check(button.contentDescription.contains("$i٪"))
+      }
+      SystemClock.sleep(900)
+     }
+     runOnMainSync{ModelTransfer.update(-1);check(button.contentDescription.contains("MiB"))}
+     out.appendLine("Download ring UI passed")
+    }finally{runOnMainSync{page.finish()}}
+    finish(-1,Bundle().apply{putString("stream",out.toString())})
+    return
+   }
+   out.appendLine(checkLanguages())
+   if(languageOnly){finish(-1,Bundle().apply{putString("stream",out.toString())});return}
    val now=SystemClock.elapsedRealtime()
+   checkEditor();out.appendLine("Caption controls and playback passed")
+   checkMediaProgress();out.appendLine("Media progress and completion passed")
    val dir=Native.prepare(targetContext)
    out.appendLine("prep="+(SystemClock.elapsedRealtime()-now))
    for(sample in listOf("en","fa","fa2")){

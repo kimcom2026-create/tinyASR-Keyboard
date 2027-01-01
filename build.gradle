@@ -10,7 +10,7 @@ apply plugin: 'org.jetbrains.kotlin.android'
 android {
  namespace 'io.tiny.voice'
  compileSdk 36
- defaultConfig { applicationId (project.hasProperty('isolate') ? 'io.tiny.voice.lab' : 'io.tiny.voice'); minSdk 35; targetSdk 36; versionCode 3; versionName "1.2" }
+ defaultConfig { applicationId (project.hasProperty('isolate') ? 'io.tiny.voice.lab' : 'io.tiny.voice'); minSdk 28; targetSdk 36; versionCode 10; versionName "1.7.0" }
  sourceSets.main.assets.srcDirs=['assets']
  packaging.jniLibs.keepDebugSymbols += ['**/*.so']
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -38,3 +38,5 @@ def prepareVoiceModels = tasks.register("prepareVoiceModels", Exec) {
     commandLine "python3", "models.py"
 }
 tasks.named("preBuild").configure { dependsOn prepareVoiceModels }
+
+android.defaultConfig.ndk.abiFilters.add("arm64-v8a")

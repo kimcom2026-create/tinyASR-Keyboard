@@ -24,16 +24,11 @@ fun envelope(samples:ShortArray, n:Int):FloatArray = FloatArray(4){i->
 }
 
 class Palette(val ui:Ui){
-    private fun mix(c:Int,system:Int,t:Float)=Color.argb(255,
-        (Color.red(c)*(1-t)+Color.red(system)*t).roundToInt(),
-        (Color.green(c)*(1-t)+Color.green(system)*t).roundToInt(),
-        (Color.blue(c)*(1-t)+Color.blue(system)*t).roundToInt())
-    val dark=ui.dark
-    val bg=mix(if(dark)0xff11151f.toInt() else 0xfff4f7ff.toInt(),ui.bg,.14f)
-    val rail=mix(if(dark)0xff202737.toInt() else 0xffe3e9f6.toInt(),ui.panel,.17f)
-    val accent=mix(if(dark)0xffbbc8ff.toInt() else 0xff4357bd.toInt(),ui.accent,.35f)
-    val live=if(dark)0xff78efdb.toInt() else 0xff01796c.toInt()
-    val on=if(dark)0xff0b1d36.toInt() else Color.WHITE
+    val bg=ui.bg
+    val rail=ui.panel
+    val accent=ui.accent
+    val live=0xff006291.toInt()
+    val on=Color.WHITE
     val fg=ui.ink
 }
 
@@ -56,7 +51,7 @@ class VoiceMeter(c:Context,val colors:Palette):View(c){
     fun update(levels:FloatArray,remaining:Float){
         if(state!=Stage.LIVE)return
         history.copyInto(history,levels.size,0,history.size-levels.size)
-        levels.reversedArray().copyInto(history)
+        for(i in levels.indices)history[i]=levels[levels.lastIndex-i]
         quiet=remaining;lastTime=SystemClock.uptimeMillis()
         halo=levels.maxOrNull()?:0f
         invalidate()
@@ -75,7 +70,7 @@ class VoiceMeter(c:Context,val colors:Palette):View(c){
         val count=(space/5.6f).roundToInt().coerceIn(1,38)
         pen.strokeCap=Paint.Cap.ROUND
         pen.style=Paint.Style.FILL
-        for(side in intArrayOf(-1,1))for(i in 0 until count){
+        for(side in -1..1 step 2)for(i in 0 until count){
             val pos=i.toFloat()/count
             val x=(65f+i*space/count)*side
             val index=i+if(side>0)0 else 2
@@ -117,17 +112,38 @@ class VoiceMeter(c:Context,val colors:Palette):View(c){
 
 class Recorder(c:Context):LinearLayout(c){
     private val u=Ui(c)
+    val mathButton=u.label("ƒx",17).apply{background=u.round(u.tint);isFocusable=true;contentDescription="فرمول‌نویسی"}
+    val mathHost=u.row(true).apply{visibility=GONE}
+    val styleButton=ImageView(c).apply{setImageResource(R.drawable.spark);scaleType=ImageView.ScaleType.CENTER;background=u.round(0xffeeeaff.toInt());isFocusable=true}
     private val p=Palette(u)
     private val meter=VoiceMeter(c,p)
-    private val tabs=ArrayList<TextView>()
+    val mathHistory=u.row().apply{visibility=GONE}
+    val keyboard=tool(R.drawable.keyboard,"بازگشت به کیبورد عادی",false)
+    private val badge=u.label("",10).apply{
+        setPadding(dp(4),0,dp(4),0);setTextColor(Color.WHITE);background=u.round(u.accent,7)
+        typeface=Typeface.DEFAULT_BOLD;importantForAccessibility=IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    val language=FrameLayout(c).apply{
+        isFocusable=true
+        addView(ImageView(c).apply{setImageResource(R.drawable.globe)},FrameLayout.LayoutParams(dp(25),dp(25),Gravity.CENTER))
+        addView(badge,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.RIGHT).apply{topMargin=dp(7);rightMargin=dp(7)})
+    }
+    val source=tool(R.drawable.ic_mic,"میکروفون",false)
+    val notice=u.row(true).apply{visibility=GONE;layoutDirection=LAYOUT_DIRECTION_RTL}
     val mic=View(c)
     val info=u.label("",14)
     val timer=u.label("",14)
-    val keyboard=tool(R.drawable.keyboard,"بازگشت به Gboard یا کیبورد قبلی",false)
     val tune=tool(R.drawable.tune,"تنظیمات",false)
     val trash=tool(R.drawable.trash,"حذف آخرین دیکته",true)
-    val erase=tool(R.drawable.erase,"پاک کردن یک نویسه",true)
-    var choose:(Int)->Unit={}
+    val erase=tool(R.drawable.erase,"پاک کردن یک نویسه",false)
+    internal var dismissedAt=-1L
+    internal var dismissMenu:()->Boolean={false}
+    override fun dispatchTouchEvent(event:MotionEvent):Boolean{
+        // Non-focusable IME popups dispatch outside touches to the underlying keyboard too.
+        if(event.actionMasked==MotionEvent.ACTION_DOWN && dismissMenu())dismissedAt=event.downTime
+        if(event.downTime==dismissedAt)return true
+        return super.dispatchTouchEvent(event)
+    }
     var state=Stage.READY
         private set
     private var start=0L
@@ -140,31 +156,84 @@ class Recorder(c:Context):LinearLayout(c){
         if(filled)background=u.round(p.rail)
         foreground=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x346789be),null,u.round(Color.WHITE))
     }
+    val extrasHost=u.row(true).apply{visibility=GONE}
+    val tools=u.row().apply{visibility=GONE}
+    private val edit=tool(R.drawable.edit_tools,"ابزار ویرایش",false)
+    private val center=u.row()
+    private val tray=HorizontalScrollView(c).apply{
+        isFillViewport=true
+        isHorizontalScrollBarEnabled=false
+        visibility=GONE
+        addView(tools,FrameLayout.LayoutParams(-2,-1))
+    }
+    val output=tool(R.drawable.ic_translate,"نوع خروجی",false).apply{
+        scaleType=ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(13),dp(13),dp(13),dp(13))
+    }
+    val inputMode=tool(R.drawable.ic_compare,"نوع ورودی",false)
+    val typing=u.row(true).apply{visibility=GONE}
+    private var hasSuggestion=false
+    private var lastSecond=-1L
+    private var plainStatus=false
+    private fun editState(){
+        edit.setColorFilter(if(hasSuggestion || edit.isSelected)u.accent else p.fg)
+        edit.background=if(edit.isSelected)u.round(u.tint,20) else null
+    }
+    fun collapse(){
+
+        tray.visibility=GONE
+        tools.visibility=GONE
+        center.visibility=VISIBLE
+        (notice.parent as? View)?.visibility=GONE
+        edit.isSelected=false
+        editState()
+    }
+    fun pending(value:Boolean){
+        edit.contentDescription=if(value)"ابزار ویرایش، پیشنهاد جدید" else "ابزار ویرایش"
+        hasSuggestion=value
+        editState()
+    }
     init{
         orientation=VERTICAL;layoutDirection=LAYOUT_DIRECTION_LTR
         setBackgroundColor(p.bg);gravity=Gravity.CENTER
-        setPadding(dp(16),dp(if(compact)2 else 10),dp(16),dp(if(compact)4 else 16))
+        // Keep the bottom controls clear of Android's navigation and IME switcher buttons.
+        setPadding(dp(16),dp(if(compact)2 else 10),dp(16),dp(if(compact)52 else 64))
         val bar=u.row()
         bar.addView(keyboard,dp(48),dp(48))
-        val track=u.row().apply{
-            setPadding(dp(4),dp(4),dp(4),dp(4));background=u.round(p.rail)
-        }
-        listOf("فارسی","EN","Auto").forEachIndexed{i,name->
-            val t=u.label(name).apply{
-                isFocusable=true
-                setOnClickListener{choose(i)}
-                textSize=14f;typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-                setPadding(0,0,0,0);maxLines=1;includeFontPadding=false
-                contentDescription=languages[i]
-            }
-            tabs.add(t);track.addView(t,LayoutParams(0,-1,1f))
-        }
+        bar.addView(language,dp(52),dp(48))
         bar.addView(Space(c),LayoutParams(0,1,1f))
-        val railWidth=min(216,resources.configuration.screenWidthDp-136).coerceAtLeast(130)
-        bar.addView(track,dp(railWidth),dp(40))
-        bar.addView(Space(c),LayoutParams(0,1,1f))
+
+        bar.addView(mathHistory)
         bar.addView(tune,dp(48),dp(48))
+        bar.addView(erase,dp(48),dp(48))
         addView(bar,-1,dp(48))
+        pending(false)
+        collapse()
+        edit.setOnClickListener{
+            if(tools.visibility==VISIBLE)collapse() else{
+                center.visibility=GONE
+                tray.visibility=VISIBLE
+                tools.visibility=VISIBLE
+                tools.alpha=0f
+                tools.animate().alpha(1f).setDuration(155).start()
+                (notice.parent as View).visibility=VISIBLE
+                edit.isSelected=true
+                editState()
+            }
+        }
+        tools.addView(styleButton,dp(48),dp(48))
+        tools.addView(mathButton,dp(48),dp(48))
+        tools.addView(source,dp(48),dp(48))
+        trash.background=null
+        trash.setColorFilter(u.danger)
+        source.background=null
+        tools.addView(trash,dp(48),dp(48))
+        for(i in 0 until tools.childCount)(tools.getChildAt(i).layoutParams as LayoutParams).marginEnd=dp(5)
+        val extras=extrasHost
+        extras.addView(notice,-1,-2)
+        addView(extras,-1,-2)
+
+        addView(mathHost,-1,-2)
         val pad=FrameLayout(c)
         pad.addView(meter,-1,-1)
         mic.apply{
@@ -179,28 +248,54 @@ class Recorder(c:Context):LinearLayout(c){
         val hit=dp(if(compact)72 else 92)
         pad.addView(mic,FrameLayout.LayoutParams(hit,hit,Gravity.CENTER))
         addView(pad,-1,dp(if(compact)86 else 126))
+        fun sizeMic(){
+            val height=dp(when{
+                mathHost.visibility==VISIBLE->76
+                typing.visibility==VISIBLE->if(compact)58 else 86
+                compact->86
+                else->126
+            })
+            if(pad.layoutParams.height!=height)pad.layoutParams=pad.layoutParams.apply{this.height=height}
+        }
+        mathHost.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->sizeMic()}
+        typing.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->sizeMic()}
         val footer=u.row()
-        footer.addView(trash,dp(48),dp(48))
+        footer.addView(edit,dp(48),dp(48))
         timer.setTextColor(p.live);timer.textDirection=TEXT_DIRECTION_LTR;timer.typeface=Typeface.create("sans-serif-medium",0)
         info.maxLines=2;info.ellipsize=TextUtils.TruncateAt.END;info.textDirection=TEXT_DIRECTION_FIRST_STRONG_RTL
         info.setPadding(dp(3),0,dp(3),0)
-        val center=u.row();center.addView(timer)
+        center.addView(timer)
         center.addView(info,LayoutParams(-2,-2))
         footer.addView(center,LayoutParams(0,-1,1f))
-        footer.addView(erase,dp(48),dp(48))
+        footer.addView(tray,LayoutParams(0,-1,1f))
+        footer.addView(output,dp(48),dp(48))
+        addView(typing,-1,-2)
         addView(footer,-1,dp(48))
     }
     fun render(stage:Stage,message:String,canUndo:Boolean){
         state=stage
-        tabs.forEachIndexed{i,t->
-            val on=i==context.choice("lang")
-            t.background=u.round(if(on)p.accent else Color.TRANSPARENT)
-            t.setTextColor(if(on)p.on else p.fg);t.isSelected=on
-        }
+        source.isEnabled=stage==Stage.READY
+        source.setImageResource(if(context.choice("audioInput")==1)R.drawable.ic_speaker else R.drawable.ic_mic)
+        source.alpha=if(source.isEnabled)1f else .45f
+        source.contentDescription=if(context.choice("audioInput")==1)"صدای داخلی دستگاه" else "میکروفون"
+        source.tooltipText=source.contentDescription
+        val code=context.sourceCode()
+        val mode=if(mtCode(code)==context.target())0 else context.choice("translateMode")
+        output.contentDescription="نوع خروجی، "+modes[mode]+if(mode==0)"" else "، "+languageName(context.target())
+        output.tooltipText=output.contentDescription
+        output.setColorFilter(when(mode){1->u.accent;2->Tone.IRIS.ink;else->p.fg})
+        badge.text=when(code){"fa"->"فا";"auto"->"Au";else->code.take(3).replaceFirstChar{it.uppercase()}}
+        language.contentDescription="زبان گفتار، "+languageName(code)
+        language.tooltipText=language.contentDescription
         meter.stage(stage)
         info.text=message;info.setTextColor(p.fg)
         timer.visibility=if(stage==Stage.LIVE)VISIBLE else GONE
-        if(stage==Stage.LIVE){start=SystemClock.elapsedRealtime();timer.text="00:00  •"}
+        if(stage==Stage.LIVE){
+            start=SystemClock.elapsedRealtime()
+            lastSecond=-1
+            plainStatus=context.pack()!=BASE || (context.choice("lang")==2 && context.choice("mix2",1)==0 && context.choice("indicator")==1)
+            timer.text="00:00  •"
+        }
         val active=stage==Stage.LIVE||stage==Stage.STARTING
         mic.contentDescription=when{
             stage==Stage.ENDING->"در حال اصلاح متن"
@@ -213,6 +308,7 @@ class Recorder(c:Context):LinearLayout(c){
         trash.contentDescription=if(active)"لغو دیکته" else "حذف آخرین دیکته"
         trash.tooltipText=trash.contentDescription
         trash.isEnabled=(canUndo||active)&&stage!=Stage.LOCKED&&stage!=Stage.ENDING
+        trash.visibility=if(trash.isEnabled)VISIBLE else GONE
         erase.isEnabled=stage!=Stage.LOCKED&&stage!=Stage.ENDING&&(!active||context.choice("final")==0)
         for(v in listOf(trash,erase))v.alpha=if(v.isEnabled)1f else .38f
     }
@@ -222,9 +318,15 @@ class Recorder(c:Context):LinearLayout(c){
         meter.update(values,if(limit>0&&quietMs>0)(1f-quietMs.toFloat()/limit).coerceIn(0f,1f) else 0f)
         if(timer.visibility==VISIBLE){
             val t=(SystemClock.elapsedRealtime()-start)/1000
-            timer.text=String.format(Locale.US,"%02d:%02d  •",t/60,t%60)
+            if(t!=lastSecond){
+                timer.text=String.format(Locale.US,"%02d:%02d  •",t/60,t%60)
+                lastSecond=t
+            }
             info.text=when{
+                plainStatus->"در حال ضبط"
+                language==3->"Auto · FA/EN"
                 language==2->"تشخیص زبان…"
+                context.choice("lang")==2&&context.choice("mix2",1)==0->if(language==0)"Auto · FA" else "Auto · EN"
                 context.choice("lang")==2->if(language==0)"ضبط فارسی" else "ضبط انگلیسی"
                 else->"در حال ضبط"
             }

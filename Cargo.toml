@@ -5,6 +5,7 @@ license="GPL-3.0-or-later"
 edition="2024"
 [dependencies]
 tinyasr={path="core"}
+tinytranslate={path="vendor/tinytranslate"}
 [lib]
 crate-type=["staticlib"]
 [profile.release]
